@@ -47,6 +47,8 @@ jobs:
           npm run android -- --smoke
       - name: Launch Android 15 and exercise the packaged interface
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb version
           sudo chown "$(id -un)" /dev/kvm
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n Ameen -k "system-images;android-35;default;x86_64" -d pixel
           "$ANDROID_HOME/emulator/emulator" -avd Ameen -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
@@ -56,4 +58,4 @@ jobs:
           adb shell input keyevent 82
           adb install dist/android/smoke.apk
           adb shell am instrument -w io.github.abdulelah0_0.ameen.smoke/io.github.abdulelah0_0.ameen.Smoke | tee "$RUNNER_TEMP/result.txt"
-          grep -q 'ameen=PASS' "$RUNNER_TEMP/result.txt"
+          grep -q 'ameen=PASS' "$RUNNER_TEMP/result.txt" || { adb logcat -d -s AndroidRuntime:E chromium:E; exit 1; }
