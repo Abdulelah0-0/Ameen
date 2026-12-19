@@ -60,7 +60,8 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { isAndroidApp, saveFile } from "./save-file";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addFileToVault,
   addNoteToVault,
@@ -100,7 +101,7 @@ import SecurityProgramModule from "./security-program-module";
 import SocLabModule from "./soc-lab-module";
 
 type Section = "dashboard" | "vault" | "file-scan" | "exposure" | "email" | "analyzer" | "learn" | "soc-lab" | "program" | "compliance";
-type AppStats = { vaultReady: boolean; vaultCount: number; backupReady: boolean; learnScore: number };
+type AppStats = { vaultReady: boolean; vaultCount: number; backupReady: boolean; learnScore: number | null };
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
 const navigation = [
@@ -178,24 +179,16 @@ function generateSecurePassword(length = 20) {
   return characters.join("");
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export default function Home() {
   const [section, setSection] = useState<Section>("dashboard");
+  const [vaultSession, setVaultSession] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeMenuButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
-  const [stats, setStats] = useState<AppStats>({ vaultReady: false, vaultCount: 0, backupReady: false, learnScore: 0 });
+  const [stats, setStats] = useState<AppStats>({ vaultReady: false, vaultCount: 0, backupReady: false, learnScore: null });
   const [currentDate, setCurrentDate] = useState("اليوم");
 
   const refreshStats = async () => {
@@ -209,7 +202,7 @@ export default function Home() {
       vaultReady: ready,
       vaultCount: count,
       backupReady: Boolean(localStorage.getItem("haseen.backup.date")),
-      learnScore: Number(localStorage.getItem("haseen.learn.score") || 0),
+      learnScore: localStorage.getItem("haseen.learn.score") === null ? null : Number(localStorage.getItem("haseen.learn.score")),
     });
   };
 
@@ -219,7 +212,7 @@ export default function Home() {
       () => setCurrentDate(new Intl.DateTimeFormat("ar-SA", { weekday: "long", day: "numeric", month: "long" }).format(new Date())),
       0,
     );
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+    if (!isAndroidApp() && "serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
     const onInstall = (event: Event) => {
@@ -235,12 +228,17 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (menuOpen) closeMenuButton.current?.focus();
+    if (!menuOpen) return;
+    closeMenuButton.current?.focus();
+    const desktop = window.matchMedia("(min-width: 821px)");
+    const reset = () => { if (desktop.matches) setMenuOpen(false); };
+    desktop.addEventListener("change", reset);
+    return () => desktop.removeEventListener("change", reset);
   }, [menuOpen]);
 
   const closeMenu = () => {
     setMenuOpen(false);
-    menuButton.current?.focus();
+    window.requestAnimationFrame(() => menuButton.current?.focus());
   };
 
   const openSection = (next: Section) => {
@@ -250,10 +248,12 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const showNotice = (message: string) => {
+  const showNotice = useCallback((message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 3600);
-  };
+  }, []);
+
+  const endSession = useCallback(() => setVaultSession((n) => n + 1), []);
 
   const installApp = async () => {
     if (!installPrompt) return;
@@ -270,7 +270,7 @@ export default function Home() {
       <aside id="main-sidebar" className={menuOpen ? "sidebar sidebar-open" : "sidebar"} onKeyDown={(event) => { if (menuOpen && event.key === "Escape") closeMenu(); }}>
         <div className="brand-row">
           <AppMark />
-          <div><strong>أمين <small className="beta-label">نسخة تجريبية</small></strong><span>حماية شخصية بوعي وثقة</span></div>
+          <div><strong>أمين <small className="version-label" dir="ltr">v1.0.0</small></strong><span>حماية شخصية بوعي وثقة</span></div>
           <button ref={closeMenuButton} className="icon-button close-menu" onClick={closeMenu} aria-label="إغلاق القائمة"><X size={20} /></button>
         </div>
 
@@ -298,7 +298,7 @@ export default function Home() {
 
       {menuOpen && <div className="sidebar-backdrop" aria-hidden="true" onPointerDown={closeMenu} />}
 
-      <main className="main-area">
+      <main className="main-area" inert={menuOpen}>
         <header className="topbar">
           <div className="topbar-title">
             <button ref={menuButton} className="icon-button menu-button" onClick={() => setMenuOpen(true)} aria-label="فتح القائمة" aria-expanded={menuOpen} aria-controls="main-sidebar"><Menu size={22} /></button>
@@ -312,7 +312,7 @@ export default function Home() {
 
         <div className="page-content">
           {section === "dashboard" && <Dashboard stats={stats} onOpen={openSection} />}
-          {section === "vault" && <VaultModule onStats={refreshStats} notify={showNotice} />}
+          {section === "vault" && <VaultModule key={vaultSession} onLock={endSession} onStats={refreshStats} notify={showNotice} />}
           {section === "file-scan" && <FileScanModule />}
           {section === "exposure" && <ExposureModule />}
           {section === "email" && <EmailScanModule />}
@@ -323,16 +323,29 @@ export default function Home() {
           {section === "compliance" && <ComplianceModule />}
         </div>
       </main>
+      <nav className="phone-nav" aria-label="التنقل السريع" inert={menuOpen}>
+        {([
+          ["dashboard", "الرئيسية", LayoutDashboard],
+          ["analyzer", "الرسائل", MessageSquareWarning],
+          ["file-scan", "الملفات", FileSearch],
+          ["vault", "الخزنة", Vault],
+        ] as const).map(([id, title, Icon]) => (
+          <button key={id} aria-current={section === id ? "page" : undefined} onClick={() => openSection(id)}>
+            <Icon size={21} aria-hidden="true" />{title}
+          </button>
+        ))}
+        <button aria-controls="main-sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21} aria-hidden="true" />المزيد</button>
+      </nav>
     </div>
   );
 }
 
 function Dashboard({ stats, onOpen }: { stats: AppStats; onOpen: (section: Section) => void }) {
-  const score = Math.min(96, 56 + (stats.vaultReady ? 10 : 0) + (stats.vaultCount ? 8 : 0) + (stats.backupReady ? 8 : 0) + Math.round(stats.learnScore * 0.14));
-  const confidentiality = stats.vaultReady ? (stats.vaultCount ? 92 : 78) : 58;
-  const integrity = stats.vaultCount ? 84 : 64;
-  const availability = stats.backupReady ? 91 : 54;
-  const missing = [!stats.vaultReady, !stats.backupReady, stats.learnScore === 0].filter(Boolean).length;
+  const score = [stats.vaultReady, stats.vaultCount > 0, stats.backupReady, stats.learnScore !== null].filter(Boolean).length * 25;
+  const confidentiality = stats.vaultReady ? 100 : 0;
+  const integrity = stats.vaultCount ? 100 : 0;
+  const availability = stats.backupReady ? 100 : 0;
+  const missing = 4 - score / 25;
 
   return (
     <div className="dashboard-view">
@@ -340,7 +353,7 @@ function Dashboard({ stats, onOpen }: { stats: AppStats; onOpen: (section: Secti
         <div className="hero-copy">
           <div className="eyebrow"><Sparkles size={16} /> ملخص الخصوصية</div>
           <h2>بياناتك تبقى لك.</h2>
-          <p>أمين يجمع الحماية الشخصية والبرنامج الأمني المؤسسي في منصة عربية واحدة، من الخزنة والفحص إلى المخاطر والحوادث والتعافي.</p>
+          <p>افحص رسالة مشبوهة أو ملفًا تختاره، واحفظ ملاحظاتك في خزنة مشفّرة على جهازك.</p>
           <div className="hero-actions">
             <button className="primary-button" onClick={() => onOpen("file-scan")}>افحص ملفًا من جهازك <ArrowLeft size={18} /></button>
             <button className="secondary-button" onClick={() => onOpen("vault")}>{stats.vaultReady ? "افتح الخزنة" : "أنشئ خزنتك"}</button>
@@ -376,7 +389,7 @@ function Dashboard({ stats, onOpen }: { stats: AppStats; onOpen: (section: Secti
           <div className="activity-list">
             <ActivityRow icon={Vault} title="الخزنة المحلية" detail={stats.vaultReady ? stats.vaultCount + " عناصر مشفرة" : "لم تُنشأ بعد"} safe={stats.vaultReady} />
             <ActivityRow icon={DatabaseBackup} title="النسخة الاحتياطية" detail={stats.backupReady ? "سبق طلب التصدير" : "ينصح بإنشائها"} safe={stats.backupReady} />
-            <ActivityRow icon={Gauge} title="اختبار الوعي" detail={stats.learnScore ? stats.learnScore + "% آخر نتيجة" : "لم يبدأ بعد"} safe={stats.learnScore >= 70} />
+            <ActivityRow icon={Gauge} title="اختبار الوعي" detail={stats.learnScore !== null ? stats.learnScore + "% آخر نتيجة" : "لم يبدأ بعد"} safe={stats.learnScore !== null} />
           </div>
         </div>
       </section>
@@ -393,7 +406,7 @@ function Dashboard({ stats, onOpen }: { stats: AppStats; onOpen: (section: Secti
 function MetricCard({ kind, icon: Icon, value, title, description, note, good }: { kind: string; icon: typeof Lock; value: number; title: string; description: string; note: string; good: boolean }) {
   return (
     <article className={"metric-card " + kind}>
-      <div className="metric-head"><span><Icon size={20} /></span><em>{value}%</em></div>
+      <div className="metric-head"><span><Icon size={20} /></span><em>{good ? "مكتمل" : "لم يكتمل"}</em></div>
       <h3>{title}</h3><p>{description}</p>
       <div className="meter"><i style={{ width: value + "%" }} /></div>
       <small>{good ? <Check size={14} /> : <AlertTriangle size={14} />}{note}</small>
@@ -415,7 +428,7 @@ function ModuleHeader({ eyebrow, title, description, icon: Icon, badge }: { eyeb
   );
 }
 
-function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify: (message: string) => void }) {
+function VaultModule({ onStats, notify, onLock }: { onLock: () => void; onStats: () => Promise<void>; notify: (message: string) => void }) {
   const [exists, setExists] = useState<boolean | null>(null);
   const [key, setKey] = useState<CryptoKey | null>(null);
   const [password, setPassword] = useState("");
@@ -458,29 +471,32 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
 
   useEffect(() => {
     if (!key) return;
-    let lockTimer = window.setTimeout(() => undefined, 0);
-    const resetAutoLock = () => {
-      window.clearTimeout(lockTimer);
-      lockTimer = window.setTimeout(() => {
-        setKey(null);
-        setItems([]);
-        setPersonalRecords([]);
-        setRevealedRecord(null);
+    const timeout = 5 * 60 * 1000;
+    let last = Date.now();
+    let timer: number;
+    const check = () => {
+      window.clearTimeout(timer);
+      const remaining = last + timeout - Date.now();
+      if (remaining <= 0) {
+        onLock();
         notify("قُفلت الخزنة تلقائيًا بعد 5 دقائق من عدم النشاط");
-      }, 5 * 60 * 1000);
+        return false;
+      }
+      timer = window.setTimeout(check, remaining);
+      return true;
     };
-    const onVisibility = () => document.hidden && resetAutoLock();
-    resetAutoLock();
-    window.addEventListener("pointerdown", resetAutoLock);
-    window.addEventListener("keydown", resetAutoLock);
-    document.addEventListener("visibilitychange", onVisibility);
+    const active = () => { if (check()) last = Date.now(); };
+    check();
+    window.addEventListener("pointerdown", active);
+    window.addEventListener("keydown", active);
+    document.addEventListener("visibilitychange", check);
     return () => {
-      window.clearTimeout(lockTimer);
-      window.removeEventListener("pointerdown", resetAutoLock);
-      window.removeEventListener("keydown", resetAutoLock);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", active);
+      window.removeEventListener("keydown", active);
+      document.removeEventListener("visibilitychange", check);
     };
-  }, [key, notify]);
+  }, [key, notify, onLock]);
 
   const reloadItems = async (activeKey = key) => {
     if (!activeKey) return;
@@ -513,7 +529,7 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
   const addFiles = async (files: File[]) => {
     if (!key || !files.length) return;
     const tooLarge = files.find((file) => file.size > 15 * 1024 * 1024);
-    if (tooLarge) { setError("الحد الحالي 15 م.ب لكل ملف في النسخة التجريبية"); return; }
+    if (tooLarge) { setError("الحد الحالي 15 م.ب لكل ملف"); return; }
     setBusy(true); setError("");
     try {
       for (const file of files) await addFileToVault(file, key);
@@ -589,7 +605,7 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
     try {
       const result = await decryptVaultItem(item, key);
       if (!result.integrity) { setError("فشل التحقق من سلامة هذا العنصر"); return; }
-      downloadBlob(new Blob([result.data], { type: item.mime }), item.name);
+      if (!await saveFile(new Blob([result.data], { type: item.mime }), item.name)) return;
       notify("تم فك التشفير والتحقق من سلامة الملف");
     } catch { setError("تعذر فك تشفير العنصر"); }
     finally { setBusy(false); }
@@ -620,7 +636,7 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
     setBusy(true); setError("");
     try {
       const blob = await exportVaultBackup(key);
-      downloadBlob(blob, "ameen-backup-" + new Date().toISOString().slice(0, 10) + ".ameen");
+      if (!await saveFile(blob, "ameen-backup-" + new Date().toISOString().slice(0, 10) + ".ameen")) return;
       localStorage.setItem("haseen.backup.date", new Date().toISOString());
       await onStats();
       setSecurityEvents(getSecurityEvents());
@@ -640,7 +656,7 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
     setBusy(true); setRestoreError("");
     try {
       const count = await importVaultBackup(restoreFile, restorePassword);
-      setKey(null); setItems([]); setPersonalRecords([]); setRevealedRecord(null); setExists(true);
+      onLock();
       setPassword(""); setConfirmation(""); setError("");
       restoreDialog.current?.close();
       await onStats();
@@ -715,7 +731,7 @@ function VaultModule({ onStats, notify }: { onStats: () => Promise<void>; notify
               <button className="tool-button" onClick={() => setNoteOpen(true)}><Plus size={17} /> ملاحظة</button>
               <button className="tool-button" disabled={busy} onClick={() => void exportBackup()}><Download size={17} /> نسخة احتياطية</button>
               <button className="tool-button" disabled={busy} onClick={() => backupInput.current?.click()}><RefreshCw size={17} /> استعادة</button>
-              <button className="icon-tool" onClick={() => { setKey(null); setItems([]); setPersonalRecords([]); setRevealedRecord(null); }} aria-label="قفل الخزنة"><Lock size={18} /></button>
+              <button className="icon-tool" onClick={onLock} aria-label="قفل الخزنة"><Lock size={18} /></button>
             </div>
           </section>
 
@@ -1234,10 +1250,10 @@ function LearnModule({ onStats }: { onStats: () => Promise<void> }) {
   const [answered, setAnswered] = useState(false);
   const [correct, setCorrect] = useState(0);
   const [completed, setCompleted] = useState(false);
-  const [previousScore, setPreviousScore] = useState(0);
+  const [previousScore, setPreviousScore] = useState<number | null>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setPreviousScore(Number(localStorage.getItem("haseen.learn.score") || 0)), 0);
+    const timer = window.setTimeout(() => setPreviousScore(localStorage.getItem("haseen.learn.score") === null ? null : Number(localStorage.getItem("haseen.learn.score"))), 0);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -1266,7 +1282,7 @@ function LearnModule({ onStats }: { onStats: () => Promise<void> }) {
         <div className="learning-hero">
           <span className="learning-icon"><BookOpen size={30} /></span>
           <div><span>مسار حماية المعلومات الشخصية</span><h3>خمس دقائق تغيّر طريقة تعاملك مع الرسائل والبيانات</h3><p>تعرّف على التصيد، كلمات المرور، رموز التحقق، النسخ الاحتياطي، والاستجابة للتسرب.</p></div>
-          <div className="learning-score"><strong>{previousScore || "—"}</strong><span>{previousScore ? "% آخر نتيجة" : "لم تختبر بعد"}</span></div>
+          <div className="learning-score"><strong>{previousScore ?? "—"}</strong><span>{previousScore !== null ? "% آخر نتيجة" : "لم تختبر بعد"}</span></div>
         </div>
 
         <div className="lesson-grid">

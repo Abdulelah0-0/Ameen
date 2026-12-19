@@ -1,6 +1,6 @@
 # سياسة الإبلاغ الأمني
 
-يستقبل مشروع أمين البلاغات عن أحدث إصدار تجريبي منشور.
+يستقبل مشروع أمين البلاغات عن أحدث إصدار مستقر منشور.
 أرسل البلاغ عبر «Report a vulnerability» في تبويب **Security** بمستودع GitHub
 عند تفعيل الإبلاغ الخاص. إن لم يظهر الخيار، اطلب من صاحب المستودع وسيلة تواصل خاصة.
 
@@ -10,6 +10,6 @@
 
 ## Security reporting
 
-This policy covers the latest public beta. Use **Report a vulnerability** under the repository's **Security** tab if available. Otherwise, request a private contact channel from the maintainer without disclosing details in public.
+This policy covers the latest stable Android and web release. Use **Report a vulnerability** under the repository's **Security** tab if available. Otherwise, request a private contact channel from the maintainer without disclosing details in public.
 
 Include the app version, operating system, browser, expected behavior and a minimal example using synthetic data. Keep reports private during review. Never include real credentials, personal files, vault contents or backup archives.

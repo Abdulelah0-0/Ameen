@@ -1,5 +1,7 @@
 "use client";
 
+import { saveFile } from "./save-file";
+
 import {
   Activity,
   AlertTriangle,
@@ -109,15 +111,6 @@ const incidentStatusLabel: Record<ProgramIncident["status"], string> = { open: "
 const planStatusLabel: Record<ProgramContinuityPlan["status"], string> = { untested: "غير مختبرة", scheduled: "مجدولة", tested: "مختبرة", review: "تحتاج تحديث" };
 const policyStatusLabel: Record<ProgramPolicy["status"], string> = { draft: "مسودة", approval: "قيد الاعتماد", approved: "معتمدة", review: "تحتاج مراجعة" };
 const severityLabel = { critical: "حرجة", high: "عالية", medium: "متوسطة", low: "منخفضة" } as const;
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -334,7 +327,7 @@ export default function SecurityProgramModule({ notify }: { notify: (message: st
         <div className="program-title-copy"><span>من الحوكمة إلى التعافي</span><h2>مركز البرنامج الأمني المؤسسي</h2><p>حوّل الركائز السبع إلى ضوابط قابلة للقياس وسجلات تنفيذية مشفرة بدل قوائم نظرية.</p></div>
         <div className="program-header-actions">
           <span className={"program-save-state " + saveState}>{saveState === "saving" ? "جارٍ التشفير…" : saveState === "error" ? "تعذر الحفظ" : "محفوظ مشفرًا"}</span>
-          <button title="تصدير نسخة مشفرة" onClick={() => { download(exportSecurityProgramBackup(), `ameen-security-program-${today()}.ameen-program`); notify("نُزّلت نسخة البرنامج المشفرة"); }}><Download size={17} /></button>
+          <button title="تصدير نسخة مشفرة" onClick={async () => { try { if (await saveFile(exportSecurityProgramBackup(), `ameen-security-program-${today()}.ameen-program`)) notify("طُلب حفظ نسخة البرنامج المشفرة"); } catch { notify("تعذر حفظ النسخة المشفرة"); } }}><Download size={17} /></button>
           <button title="قفل المركز" onClick={() => { setKey(null); setData(null); }}><LockKeyhole size={17} /></button>
         </div>
       </section>

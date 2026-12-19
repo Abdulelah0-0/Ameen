@@ -20,7 +20,9 @@ test("renders the release home page in the Workers preview", { timeout: 45_000 }
   const html = await response.text();
   assert.match(html, /<html\b[^>]*\blang="ar"[^>]*\bdir="rtl"/i);
   assert.match(html, /<title>أمين \| حماية المعلومات الشخصية<\/title>/);
-  assert.match(html, /نسخة تجريبية/);
+  assert.match(html, /v1\.0\.0/);
+  assert.match(html, /التنقل السريع/);
+  assert.doesNotMatch(html, /نسخة تجريبية/);
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
   assert.doesNotMatch(html, /name="codex-preview"/);
   const csp = response.headers.get("content-security-policy") ?? "";
