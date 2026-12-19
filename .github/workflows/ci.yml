@@ -27,3 +27,33 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build isolated Android test app
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "system-images;android-35;default;x86_64" "emulator" "platform-tools"
+          npm run android -- --smoke
+      - name: Launch Android 15 and exercise the packaged interface
+        run: |
+          sudo chown "$(id -un)" /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n Ameen -k "system-images;android-35;default;x86_64" -d pixel
+          "$ANDROID_HOME/emulator/emulator" -avd Ameen -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -n 40 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install dist/android/smoke.apk
+          adb shell am instrument -w io.github.abdulelah0_0.ameen.smoke/io.github.abdulelah0_0.ameen.Smoke | tee "$RUNNER_TEMP/result.txt"
+          grep -q 'ameen=PASS' "$RUNNER_TEMP/result.txt"
