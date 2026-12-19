@@ -50,3 +50,9 @@ next-env.d.ts
 *.key
 *.pfx
 *.log
+*.p12
+*.dpapi
+*.jks
+*.keystore
+*.apk
+*.aab

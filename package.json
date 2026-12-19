@@ -1,11 +1,12 @@
 {
   "name": "ameen-privacy",
-  "version": "0.2.0-beta",
+  "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
+    "android": "node android/build.mjs",
     "install:ci": "npm ci",
     "dev": "node scripts/project.mjs dev",
     "build": "node scripts/project.mjs build",

@@ -1,5 +1,19 @@
 # أمين · Ameen
 
+## v1.0.0
+
+### أندرويد والويب
+
+- تطبيق أندرويد بواجهة عربية مضمّنة وشريط تنقّل سفلي ومنتقي ملفات النظام.
+- يبدأ مؤشر الإعداد من الصفر ويقيس أربع خطوات فعلية. تحسين قفل الخزنة والتعامل مع إلغاء التصدير.
+- اختبارات للتصدير على دفعات وتشغيل الواجهة على محاكي أندرويد، وتحديث اعتماديات البناء.
+
+### Android and web
+
+- Bundled Android app with Arabic navigation, system file selection and export.
+- Setup progress reflects four completed steps. Improved vault locking and export cancellation.
+- Updated build dependencies and added chunked export tests and an Android emulator check.
+
 ## v0.2.0-beta
 
 ### النسخة التجريبية العامة
