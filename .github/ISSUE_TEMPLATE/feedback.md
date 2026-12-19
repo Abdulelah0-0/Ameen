@@ -1,5 +1,5 @@
 ---
-name: "ملاحظات النسخة التجريبية · Beta feedback"
+name: "ملاحظات الاستخدام · User feedback"
 about: "شارك تجربة الاستخدام أو مشكلة قابلة للتكرار · Report a usability issue or reproducible bug"
 ---
 
